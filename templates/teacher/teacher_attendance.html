@@ -1,0 +1,796 @@
+{% extends 'teacher/base.html' %}
+{% block title %}My Attendance - {{ teacher.name }}{% endblock %}
+
+{% block teacher_content %}
+<div class="container-fluid">
+  <!-- Page Header -->
+  <div class="page-header mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+      <div>
+        <h2 class="page-title mb-1">My Attendance</h2>
+        <p class="text-muted mb-0">Track your attendance records and statistics</p>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary-subtle text-primary px-3 py-2">
+          <i class="fa-solid fa-id-badge me-2"></i>{{ teacher.designation }}
+        </span>
+        <span class="badge bg-info-subtle text-info px-3 py-2">
+          <i class="fa-solid fa-hashtag me-1"></i>{{ teacher.id }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Left Column: Date Selector & Status Display -->
+    <div class="col-xl-4 col-lg-5">
+      <div class="card modern-card h-100">
+        <div class="card-body p-4">
+          <h5 class="card-title mb-4">
+            <i class="fa-solid fa-calendar-check me-2 text-primary"></i>
+            Daily Attendance
+          </h5>
+
+          <!-- Date Selector Form -->
+          <form method="GET" action="{{ url_for('teacher_bp.teacher_attendance', teacher_id=teacher.id) }}" class="mb-4">
+            <label for="date" class="form-label fw-semibold small text-uppercase text-muted mb-2">
+              Select Date
+            </label>
+            <div class="input-group shadow-sm">
+              <span class="input-group-text bg-white">
+                <i class="fa-solid fa-calendar text-primary"></i>
+              </span>
+              <input type="date" id="date" name="date" class="form-control form-control-lg"
+                     value="{{ selected_date.strftime('%Y-%m-%d') }}" required>
+              <button type="submit" class="btn btn-primary px-4">
+                <i class="fa-solid fa-search me-2"></i>View
+              </button>
+            </div>
+          </form>
+
+          <!-- Selected Date Display -->
+          <div class="selected-date-card mb-4">
+            <div class="date-display">
+              <div class="day-name">{{ selected_date.strftime('%A') }}</div>
+              <div class="date-number">{{ selected_date.strftime('%d') }}</div>
+              <div class="month-year">{{ selected_date.strftime('%B %Y') }}</div>
+            </div>
+          </div>
+
+          <!-- Attendance Status Display -->
+          {% set record = attendance_dict.get(teacher.id) if attendance_dict else None %}
+          {% if record %}
+            <div class="status-card status-{{ record.lower() }}">
+              <div class="status-icon-wrapper">
+                {% if record == 'present' %}
+                  <i class="fa-solid fa-circle-check"></i>
+                {% elif record == 'absent' %}
+                  <i class="fa-solid fa-circle-xmark"></i>
+                {% else %}
+                  <i class="fa-solid fa-clock"></i>
+                {% endif %}
+              </div>
+              <div class="status-label">{{ record|upper }}</div>
+              <div class="status-message">
+                {% if record == 'present' %}
+                  You were marked present on this day
+                {% elif record == 'absent' %}
+                  You were marked absent on this day
+                {% else %}
+                  You arrived late on this day
+                {% endif %}
+              </div>
+            </div>
+          {% else %}
+            <div class="alert alert-light border-0 shadow-sm text-center py-4">
+              <i class="fa-solid fa-info-circle text-muted mb-2" style="font-size: 2rem;"></i>
+              <p class="mb-0 text-muted">No attendance record found for this date.</p>
+            </div>
+          {% endif %}
+
+          <div class="d-grid gap-2 mt-4">
+            <a href="{{ url_for('teacher_bp.dashboard') }}" class="btn btn-outline-secondary">
+              <i class="fa-solid fa-arrow-left me-2"></i>Back to Dashboard
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Statistics & Calendar -->
+    <div class="col-xl-8 col-lg-7">
+      <!-- Statistics Cards Row -->
+      <div class="row g-3 mb-4">
+        <!-- Monthly Stats -->
+        <div class="col-md-6">
+          <div class="card stats-card border-0 shadow-sm h-100">
+            <div class="card-body p-4">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="stats-card-title mb-0">
+                  <i class="fa-solid fa-calendar-days me-2"></i>
+                  This Month
+                </h6>
+                <div class="stats-badge">
+                  <i class="fa-solid fa-chart-line"></i>
+                </div>
+              </div>
+              
+              <div class="stats-grid">
+                <div class="stat-box stat-present">
+                  <div class="stat-value" id="monthPresent">0</div>
+                  <div class="stat-label">Present</div>
+                  <div class="stat-percent" id="monthPresentPercent">0%</div>
+                </div>
+                <div class="stat-box stat-absent">
+                  <div class="stat-value" id="monthAbsent">0</div>
+                  <div class="stat-label">Absent</div>
+                  <div class="stat-percent" id="monthAbsentPercent">0%</div>
+                </div>
+                <div class="stat-box stat-late">
+                  <div class="stat-value" id="monthLate">0</div>
+                  <div class="stat-label">Late</div>
+                  <div class="stat-percent" id="monthLatePercent">0%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Yearly Stats -->
+        <div class="col-md-6">
+          <div class="card stats-card border-0 shadow-sm h-100">
+            <div class="card-body p-4">
+              <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="stats-card-title mb-0">
+                  <i class="fa-solid fa-calendar-year me-2"></i>
+                  This Year
+                </h6>
+                <div class="stats-badge">
+                  <i class="fa-solid fa-chart-bar"></i>
+                </div>
+              </div>
+              
+              <div class="stats-grid">
+                <div class="stat-box stat-present">
+                  <div class="stat-value" id="yearPresent">0</div>
+                  <div class="stat-label">Present</div>
+                  <div class="stat-percent" id="yearPresentPercent">0%</div>
+                </div>
+                <div class="stat-box stat-absent">
+                  <div class="stat-value" id="yearAbsent">0</div>
+                  <div class="stat-label">Absent</div>
+                  <div class="stat-percent" id="yearAbsentPercent">0%</div>
+                </div>
+                <div class="stat-box stat-late">
+                  <div class="stat-value" id="yearLate">0</div>
+                  <div class="stat-label">Late</div>
+                  <div class="stat-percent" id="yearLatePercent">0%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Calendar Card -->
+      <div class="card modern-card">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h5 class="card-title mb-0">
+              <i class="fa-solid fa-calendar-alt me-2 text-primary"></i>
+              Monthly Calendar
+            </h5>
+            <div class="calendar-navigation">
+              <button id="prevMonth" class="btn btn-sm btn-outline-primary" title="Previous Month">
+                <i class="fa-solid fa-chevron-left"></i>
+              </button>
+              <span id="currentMonth" class="mx-3 fw-semibold"></span>
+              <button id="nextMonth" class="btn btn-sm btn-outline-primary" title="Next Month">
+                <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+
+          <div id="calendar" class="attendance-calendar mb-4"></div>
+
+          <!-- Legend -->
+          <div class="calendar-legend">
+            <div class="legend-item">
+              <span class="legend-dot present-dot"></span>
+              <span class="legend-text">Present</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot absent-dot"></span>
+              <span class="legend-text">Absent</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot late-dot"></span>
+              <span class="legend-text">Late</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot no-data-dot"></span>
+              <span class="legend-text">No Data</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+/* Modern Card Styling */
+.modern-card {
+  background: #ffffff;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+}
+
+.modern-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.page-header {
+  background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+  color: white;
+  padding: 2rem;
+  border-radius: 12px;
+  margin: -1rem -1rem 0 -1rem;
+}
+
+.page-title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+/* Selected Date Card */
+.selected-date-card {
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  border-radius: 12px;
+  padding: 1.5rem;
+  text-align: center;
+  border: 2px solid #dee2e6;
+}
+
+.date-display {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.day-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6c757d;
+  letter-spacing: 0.5px;
+}
+
+.date-number {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: #0d6efd;
+  line-height: 1;
+}
+
+.month-year {
+  font-size: 1rem;
+  font-weight: 500;
+  color: #495057;
+}
+
+/* Status Card */
+.status-card {
+  padding: 2rem;
+  border-radius: 12px;
+  text-align: center;
+  border: 2px solid;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.status-icon-wrapper {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+  animation: scaleIn 0.4s ease-out;
+}
+
+.status-label {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.status-message {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.status-present {
+  background: linear-gradient(135deg, #d1f4e0 0%, #c3f0d5 100%);
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.status-absent {
+  background: linear-gradient(135deg, #fde2e2 0%, #fccfcf 100%);
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.status-late {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Statistics Cards */
+.stats-card {
+  background: #ffffff;
+  transition: all 0.3s ease;
+}
+
+.stats-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+}
+
+.stats-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #495057;
+}
+
+.stats-badge {
+  width: 40px;
+  height: 40px;
+  background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 1.2rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.stat-box {
+  text-align: center;
+  padding: 1rem 0.75rem;
+  border-radius: 10px;
+  transition: all 0.3s ease;
+}
+
+.stat-box:hover {
+  transform: translateY(-3px);
+}
+
+.stat-present {
+  background: linear-gradient(135deg, #d1f4e0 0%, #b8f0cc 100%);
+}
+
+.stat-absent {
+  background: linear-gradient(135deg, #fde2e2 0%, #fbb8b8 100%);
+}
+
+.stat-late {
+  background: linear-gradient(135deg, #fef3c7 0%, #fcd34d 100%);
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.stat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 0.25rem;
+}
+
+.stat-percent {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Calendar Navigation */
+.calendar-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#currentMonth {
+  min-width: 150px;
+  text-align: center;
+  font-size: 1rem;
+  color: #495057;
+}
+
+/* Attendance Calendar */
+.attendance-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin-bottom: 1rem;
+}
+
+.calendar-day-header {
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #6c757d;
+  padding: 0.75rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.calendar-day {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: 2px solid transparent;
+  position: relative;
+}
+
+.calendar-day:hover:not(.empty) {
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+}
+
+.calendar-day.empty {
+  background: transparent;
+  cursor: default;
+  pointer-events: none;
+}
+
+.calendar-day.present {
+  background: #d1f4e0;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.calendar-day.absent {
+  background: #fde2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.calendar-day.late {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.calendar-day.no-data {
+  background: #f8f9fa;
+  color: #adb5bd;
+  border-color: #dee2e6;
+}
+
+.calendar-day.today {
+  border: 3px solid #0d6efd;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.2);
+}
+
+.day-number {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.day-status {
+  font-size: 0.7rem;
+  margin-top: 3px;
+  font-weight: 500;
+}
+
+/* Calendar Legend */
+.calendar-legend {
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+  flex-wrap: wrap;
+  padding: 1rem;
+  background: #f8f9fa;
+  border-radius: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legend-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 2px solid;
+}
+
+.present-dot {
+  background: #d1f4e0;
+  border-color: #10b981;
+}
+
+.absent-dot {
+  background: #fde2e2;
+  border-color: #ef4444;
+}
+
+.late-dot {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.no-data-dot {
+  background: #f8f9fa;
+  border-color: #dee2e6;
+}
+
+.legend-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #495057;
+}
+
+/* Responsive Design */
+@media (max-width: 991px) {
+  .page-header {
+    margin: -1rem -0.5rem 0 -0.5rem;
+    padding: 1.5rem;
+  }
+
+  .stats-grid {
+    gap: 0.75rem;
+  }
+
+  .stat-value {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-width: 576px) {
+  .page-title {
+    font-size: 1.5rem;
+  }
+
+  .calendar-day {
+    font-size: 0.75rem;
+  }
+
+  .day-status {
+    display: none;
+  }
+
+  .date-number {
+    font-size: 2rem;
+  }
+
+  .status-icon-wrapper {
+    font-size: 3rem;
+  }
+
+  .status-label {
+    font-size: 1.25rem;
+  }
+
+  .stats-grid {
+    gap: 0.5rem;
+  }
+
+  .stat-box {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+  }
+
+  .calendar-legend {
+    gap: 1rem;
+  }
+
+  #currentMonth {
+    min-width: 120px;
+    font-size: 0.9rem;
+  }
+}
+
+/* Smooth Transitions */
+.card, .btn, .calendar-day, .stat-box {
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+</style>
+
+<script>
+  // Convert Flask attendance data to JavaScript dictionary
+  const attendanceData = {{ all_attendance_records | tojson | safe }};
+  const attendanceDict = {};
+  
+  // Build attendance dictionary from records
+  attendanceData.forEach(record => {
+    attendanceDict[record.date] = record.status;
+  });
+
+  let currentDate = new Date();
+
+  function renderCalendar() {
+    const calendar = document.getElementById('calendar');
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+
+    // Update month display
+    document.getElementById('currentMonth').textContent =
+      currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    // Clear calendar
+    calendar.innerHTML = '';
+
+    // Add day headers
+    const dayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    dayHeaders.forEach(day => {
+      const header = document.createElement('div');
+      header.className = 'calendar-day-header';
+      header.textContent = day;
+      calendar.appendChild(header);
+    });
+
+    // Calculate calendar layout
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    // Add empty cells before month starts
+    for (let i = 0; i < firstDay; i++) {
+      const emptyDay = document.createElement('div');
+      emptyDay.className = 'calendar-day empty';
+      calendar.appendChild(emptyDay);
+    }
+
+    // Add days of the month
+    const today = new Date();
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayCell = document.createElement('div');
+      dayCell.className = 'calendar-day';
+
+      // Highlight today
+      if (year === today.getFullYear() && month === today.getMonth() && day === today.getDate()) {
+        dayCell.classList.add('today');
+      }
+
+      // Get attendance status for this date
+      const status = attendanceDict[dateStr];
+      if (status) {
+        dayCell.classList.add(status.toLowerCase());
+        dayCell.innerHTML = `
+          <div class="day-number">${day}</div>
+          <div class="day-status">${status.charAt(0).toUpperCase()}</div>
+        `;
+      } else {
+        dayCell.classList.add('no-data');
+        dayCell.innerHTML = `<div class="day-number">${day}</div>`;
+      }
+
+      // Click handler to view specific date
+      dayCell.addEventListener('click', () => {
+        document.getElementById('date').value = dateStr;
+        document.querySelector('form[method="GET"]').submit();
+      });
+
+      calendar.appendChild(dayCell);
+    }
+
+    // Update statistics
+    updateMonthlyStats(year, month);
+    updateYearlyStats(year);
+  }
+
+  function updateMonthlyStats(year, month) {
+    let present = 0, absent = 0, late = 0, total = 0;
+
+    Object.keys(attendanceDict).forEach(dateStr => {
+      const [y, m] = dateStr.split('-').map(Number);
+      if (y === year && m === month + 1) {
+        total++;
+        const status = attendanceDict[dateStr].toLowerCase();
+        if (status === 'present') present++;
+        else if (status === 'absent') absent++;
+        else if (status === 'late') late++;
+      }
+    });
+
+    const presentPercent = total ? Math.round((present / total) * 100) : 0;
+    const absentPercent = total ? Math.round((absent / total) * 100) : 0;
+    const latePercent = total ? Math.round((late / total) * 100) : 0;
+
+    document.getElementById('monthPresent').textContent = present;
+    document.getElementById('monthAbsent').textContent = absent;
+    document.getElementById('monthLate').textContent = late;
+    document.getElementById('monthPresentPercent').textContent = presentPercent + '%';
+    document.getElementById('monthAbsentPercent').textContent = absentPercent + '%';
+    document.getElementById('monthLatePercent').textContent = latePercent + '%';
+  }
+
+  function updateYearlyStats(year) {
+    let present = 0, absent = 0, late = 0, total = 0;
+
+    Object.keys(attendanceDict).forEach(dateStr => {
+      const y = Number(dateStr.split('-')[0]);
+      if (y === year) {
+        total++;
+        const status = attendanceDict[dateStr].toLowerCase();
+        if (status === 'present') present++;
+        else if (status === 'absent') absent++;
+        else if (status === 'late') late++;
+      }
+    });
+
+    const presentPercent = total ? Math.round((present / total) * 100) : 0;
+    const absentPercent = total ? Math.round((absent / total) * 100) : 0;
+    const latePercent = total ? Math.round((late / total) * 100) : 0;
+
+    document.getElementById('yearPresent').textContent = present;
+    document.getElementById('yearAbsent').textContent = absent;
+    document.getElementById('yearLate').textContent = late;
+    document.getElementById('yearPresentPercent').textContent = presentPercent + '%';
+    document.getElementById('yearAbsentPercent').textContent = absentPercent + '%';
+    document.getElementById('yearLatePercent').textContent = latePercent + '%';
+  }
+
+  // Navigation event listeners
+  document.getElementById('prevMonth').addEventListener('click', () => {
+    currentDate.setMonth(currentDate.getMonth() - 1);
+    renderCalendar();
+  });
+
+  document.getElementById('nextMonth').addEventListener('click', () => {
+    currentDate.setMonth(currentDate.getMonth() + 1);
+    renderCalendar();
+  });
+
+  // Initialize calendar on page load
+  document.addEventListener('DOMContentLoaded', () => {
+    renderCalendar();
+  });
+</script>
+
+{% endblock %}

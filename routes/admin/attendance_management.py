@@ -100,7 +100,6 @@ def teacher_attendance(teacher_id):
     )
     
 @admin_bp.route('/teacher-attendances', methods=['GET'])
-@admin_required
 def teacher_attendances():
     date_str = request.args.get('date')
 
@@ -147,11 +146,18 @@ def add_leave(teacher_id):
     flash(f"{teacher.name} marked as Leave on {selected_date.strftime('%d %b %Y')}", "success")
     return redirect(url_for('admin_bp.teacher_attendances', date=selected_date))
 
+from flask import request, flash, redirect, url_for, send_file
+from datetime import date
+from io import BytesIO
+import calendar
+from openpyxl import Workbook
+from openpyxl.styles import PatternFill
+from openpyxl.utils import get_column_letter
+
 @admin_bp.route('/teacher-attendance/export', methods=['GET'])
 @admin_required
 def export_teacher_attendance():
-   
-
+    # ----- Validate month/year -----
     try:
         month = int(request.args.get('month'))
         year = int(request.args.get('year'))
@@ -161,17 +167,15 @@ def export_teacher_attendance():
         flash("Invalid month or year", "danger")
         return redirect(url_for('admin_bp.teacher_attendances'))
 
-    # Prevent future month export
     today = date.today()
     if year > today.year or (year == today.year and month > today.month):
         flash("You cannot export future attendance.", "warning")
         return redirect(url_for('admin_bp.teacher_attendances'))
 
-    # Date range for the month
     start_date = date(year, month, 1)
     end_date = date(year, month, calendar.monthrange(year, month)[1])
 
-    # Query attendance + teacher info
+    # ----- Query attendance + teacher info -----
     attendances = (
         db.session.query(TeacherAttendance, Teacher)
         .join(Teacher, TeacherAttendance.teacher_id == Teacher.id)
@@ -180,26 +184,31 @@ def export_teacher_attendance():
         .all()
     )
 
-    # Create Excel workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.title = f"{calendar.month_name[month]} {year}"
-
-    # Header
-    headers = [
-        "Date",
-        "Teacher ID",
-        "Teacher Name",
-        "Status",
-        "Check In Time",
-        "Check Out Time",
-        "Remark"
-    ]
-    ws.append(headers)
-
-    # Rows
+    # ----- Prepare month-wise mapping -----
+    teacher_attendance_map = {}
     for attendance, teacher in attendances:
-        ws.append([
+        if teacher.id not in teacher_attendance_map:
+            teacher_attendance_map[teacher.id] = {"name": teacher.name, "status": {}}
+        day = attendance.date.day
+        teacher_attendance_map[teacher.id]["status"][day] = attendance.status
+
+    # Fill NA for missing days
+    days_in_month = calendar.monthrange(year, month)[1]
+    for t in teacher_attendance_map.values():
+        for d in range(1, days_in_month + 1):
+            if d not in t["status"]:
+                t["status"][d] = "NA"
+
+    # ----- Create Excel workbook -----
+    wb = Workbook()
+
+    # --- Sheet 1: Detailed attendance ---
+    ws1 = wb.active
+    ws1.title = f"Attendance {calendar.month_name[month]} {year}"
+    headers1 = ["Date", "Teacher ID", "Teacher Name", "Status", "Check In Time", "Check Out Time", "Remark"]
+    ws1.append(headers1)
+    for attendance, teacher in attendances:
+        ws1.append([
             attendance.date.strftime("%Y-%m-%d"),
             teacher.id,
             teacher.name,
@@ -209,12 +218,50 @@ def export_teacher_attendance():
             attendance.remark or ""
         ])
 
-    # Save to memory
+    # --- Sheet 2: Month-wise matrix with colors ---
+    ws2 = wb.create_sheet(title=f"Matrix {calendar.month_name[month]} {year}")
+    matrix_headers = ["Teacher ID", "Teacher Name"] + [f"Day {d}" for d in range(1, days_in_month + 1)]
+    ws2.append(matrix_headers)
+
+    # --- Define fills with proper ARGB ---
+    header_fill = PatternFill(start_color="FF87CEEB", end_color="FF87CEEB", fill_type="solid")  # Sky Blue
+    odd_fill = PatternFill(start_color="FFFFFFFF", end_color="FFFFFFFF", fill_type="solid")    # White
+    even_fill = PatternFill(start_color="FFD9D9D9", end_color="FFD9D9D9", fill_type="solid")   # Light Gray
+
+    status_fills = {
+        "Present": PatternFill(start_color="FFC6EFCE", end_color="FFC6EFCE", fill_type="solid"),  # Light Green
+        "Absent": PatternFill(start_color="FFFFC7CE", end_color="FFFFC7CE", fill_type="solid"),   # Light Red
+        "Late": PatternFill(start_color="FFFFEB9C", end_color="FFFFEB9C", fill_type="solid"),     # Light Yellow
+        "Leave": PatternFill(start_color="FFADD8E6", end_color="FFADD8E6", fill_type="solid"),    # Light Blue
+        "NA": PatternFill(start_color="FFFFFFFF", end_color="FFFFFFFF", fill_type="solid"),       # White
+    }
+
+    # Apply header fill
+    for col in range(1, len(matrix_headers) + 1):
+        ws2.cell(row=1, column=col).fill = header_fill
+
+    # Fill teacher rows
+    for idx, (teacher_id, info) in enumerate((teacher_attendance_map.items()), start=2):
+        row_fill = odd_fill if idx % 2 else even_fill
+        row_values = [teacher_id, info["name"]] + [info["status"][d] for d in range(1, days_in_month + 1)]
+        for col_idx, value in enumerate(row_values, start=1):
+            cell = ws2.cell(row=idx, column=col_idx, value=value)
+            # ID/Name columns get row color
+            if col_idx <= 2:
+                cell.fill = row_fill
+            else:
+                # Status columns get status color; if status missing, fallback to NA
+                cell.fill = status_fills.get(value, status_fills["NA"])
+
+    # Auto-width for all columns
+    for col in range(1, len(matrix_headers) + 1):
+        ws2.column_dimensions[get_column_letter(col)].width = 15
+
+    # ----- Save to memory and send -----
     output = BytesIO()
     wb.save(output)
     output.seek(0)
-
-    filename = f"teacher_attendance_{year}_{month:02d}.xlsx"
+    filename = f"{calendar.month_name[month]}-{year}_TeacherAttendances.xlsx"
 
     return send_file(
         output,

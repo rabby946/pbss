@@ -1,7 +1,7 @@
 # teacher.py
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash
-from models import Teacher, Routine, Subject, Student, Attendance, ExamResult, SchoolClass, RegisteredSubject, AssignedSubject, Transaction, News, ExamResult
+from models import Teacher, Routine, Subject, Student, Attendance, ExamResult, SchoolClass, RegisteredSubject, AssignedSubject, Transaction, News, ExamResult, TeacherAttendance
 from utils import teacher_required, upload_image
 from extensions import db
 from datetime import datetime, timedelta
@@ -59,7 +59,8 @@ def dashboard():
     assigned_class = SchoolClass.query.filter_by(teacher_id=teacher_id).first()
     classes = AssignedSubject.query.filter_by(teacher_id=teacher_id, status="active").all()
     countclass = len(classes)
-    return render_template('teacher/dashboard.html', routines=routines, assigned_class=assigned_class, classes=classes, countclass=countclass, now_time=datetime.now().time())
+    teacher = Teacher.query.get_or_404(teacher_id)
+    return render_template('teacher/dashboard.html', routines=routines, assigned_class=assigned_class, classes=classes, countclass=countclass, now_time=datetime.now().time(), teacher = teacher)
 
 @teacher_bp.route("/routine")
 @teacher_required
@@ -319,3 +320,29 @@ def delete_news(news_id):
     db.session.commit()
     flash("🗑️ News deleted successfully!", "success")
     return redirect(url_for('teacher_bp.view_news'))
+
+
+
+@teacher_bp.route('/teacher-attendance/<int:teacher_id>', methods=['GET'])
+@teacher_required
+def teacher_attendance(teacher_id):
+    date_str = request.args.get('date')
+    try:
+        selected_date = datetime.strptime(date_str, "%Y-%m-%d").date() if date_str else date.today()
+    except ValueError:
+        flash("Invalid date format.", "danger")
+        return redirect(url_for('teacher_bp.dashboard'))
+    if selected_date > date.today():
+        flash("You can't view attendance for future dates.", "warning")
+        return redirect(url_for('teacher_bp.teacher_attendance', teacher_id=teacher_id))
+    teacher = Teacher.query.get_or_404(teacher_id)
+    attendance_record = (TeacherAttendance.query.filter_by(teacher_id=teacher_id).filter(db.func.date(TeacherAttendance.date) == selected_date).first())
+    attendance_dict = {teacher.id: attendance_record.status} if attendance_record else {}
+    all_records = TeacherAttendance.query.filter_by(teacher_id=teacher.id).order_by(TeacherAttendance.date.desc()).all()
+    return render_template('teacher/teacher_attendance.html',teacher=teacher,attendance_dict=attendance_dict,selected_date=selected_date,today=date.today(),
+        all_attendance_records=[{
+            'date': a.date.strftime('%Y-%m-%d'),
+            'status': a.status,
+            'remark': a.remark or ''
+        } for a in all_records]
+    )

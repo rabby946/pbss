@@ -48,7 +48,7 @@ def changePassword():
         else:
             flash(f'wrong password', 'error')
         return redirect(request.url)
-    return render_template("teacher/changepassword.html")
+    return render_template("teacher/changepassword.html", teacher=Teacher.query.get_or_404(session['teacher_id']))
 
 @teacher_bp.route('/dashboard')
 @teacher_required
@@ -98,7 +98,7 @@ def attendance():
         Attendance.student_id.in_([s.id for s in students]),
         db.func.date(Attendance.created_at) == selected_date).all()
     attendance_dict = {a.student_id: a.status for a in attendance_records}
-    return render_template('teacher/attendance.html',students=students,class_id=class_id,selected_date=selected_date,attendance_dict=attendance_dict,today=date.today())
+    return render_template('teacher/attendance.html',students=students,class_id=class_id,selected_date=selected_date,attendance_dict=attendance_dict,today=date.today(), teacher=Teacher.query.get_or_404(session["teacher_id"]))
 
 
 @teacher_bp.route('/attendance/mark', methods=['POST'])
@@ -169,7 +169,7 @@ def assigned_subjects():
     if not teacher_id:
         return redirect(url_for("auth.login"))
     assignments = (AssignedSubject.query.filter_by(teacher_id=teacher_id).filter_by(status="active").join(AssignedSubject.subject).join(AssignedSubject.class_).order_by(AssignedSubject.class_id.desc()).all())
-    return render_template("teacher/assigned_subjects.html", assignments=assignments)
+    return render_template("teacher/assigned_subjects.html", assignments=assignments, teacher=Teacher.query.get_or_404(session["teacher_id"]))
 
 @teacher_bp.route("/upload-results/<int:subject_id>")
 @teacher_required
@@ -179,7 +179,7 @@ def upload_results(subject_id):
         return redirect(url_for("auth.login"))
     subject = Subject.query.get_or_404(subject_id)
     registrations = (RegisteredSubject.query.filter_by(subject_id=subject_id, status='active').join(RegisteredSubject.student).order_by(Student.id.desc()).all())
-    return render_template("teacher/upload_results.html",subject=subject,registrations=registrations)
+    return render_template("teacher/upload_results.html",subject=subject,registrations=registrations, teacher=Teacher.query.get_or_404(session["teacher_id"]))
 
 
 
@@ -242,7 +242,7 @@ def students_list():
         flash("No class assigned to you yet.", "warning")
         return redirect(url_for('teacher_bp.dashboard'))
     students = Student.query.filter_by(class_id=assigned_class.id).order_by(Student.roll.desc()).all()
-    return render_template('teacher/class_students.html',school_class=assigned_class,students=students)
+    return render_template('teacher/class_students.html',school_class=assigned_class,students=students, teacher=Teacher.query.get_or_404(session["teacher_id"]))
 
 @teacher_bp.route('/student/<int:student_id>/profile', methods=['GET', 'POST'])
 @teacher_required
@@ -256,7 +256,7 @@ def student_profile(student_id):
         flash(f"Exam clearance (probesh potro) issued for {student.name} ✅", "success")
     elif request.method == 'POST' and not is_cleared:
         flash(f"{student.name} has due amount ${due_amount:.2f}. Clearance denied.", "danger")
-    return render_template('teacher/student_profile.html',student=student,transactions=transactions,total_paid=total_paid,is_cleared=is_cleared)
+    return render_template('teacher/student_profile.html',student=student,transactions=transactions,total_paid=total_paid,is_cleared=is_cleared, teacher=Teacher.query.get_or_404(session["teacher_id"]))
     
 @teacher_bp.route("/student/<int:student_id>/subjects", methods=["GET", "POST"])
 @teacher_required
@@ -288,13 +288,15 @@ def manage_student_subjects(student_id):
                 db.session.commit()
                 flash("Subject unregistered successfully!", "success")
         return redirect(url_for('teacher_bp.manage_student_subjects', student_id=student.id))
-    return render_template("teacher/manage_student_subjects.html",student=student,available_subjects=available_subjects,registered_subject_ids=registered_subject_ids)
+    return render_template("teacher/manage_student_subjects.html",student=student,available_subjects=available_subjects,registered_subject_ids=registered_subject_ids, techer = Teacher.query.get_or_404(session["teacher_id"]))
 
 @teacher_bp.route('/news', methods=['GET'])
 @teacher_required
 def view_news():
+    teacher_id = session['teacher_id']
+    tracher = Teacher.query.get_or_404(teacher_id)
     all_news = News.query.order_by(News.timestamp.desc()).all()
-    return render_template('teacher/news_list.html', news_list=all_news)
+    return render_template('teacher/news_list.html', news_list=all_news, teacher=tracher)
 
 @teacher_bp.route('/news/add', methods=['GET', 'POST'])
 @teacher_required
@@ -303,6 +305,7 @@ def add_news():
         title = request.form.get('title')
         description = request.form.get('description')
         image = request.files.get('image')
+        image_url = None
         if image and image.filename:
             image_url = upload_image(image)
         new_entry = News(title=title, description=description, image_url=image_url)
@@ -310,7 +313,7 @@ def add_news():
         db.session.commit()
         flash("📰 News added successfully!", "success")
         return redirect(url_for('teacher_bp.view_news'))
-    return render_template('teacher/add_news.html')
+    return render_template('teacher/add_news.html', teacher=Teacher.query.get_or_404(session['teacher_id']))
 
 @teacher_bp.route('/news/delete/<int:news_id>', methods=['POST'])
 @teacher_required

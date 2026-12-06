@@ -24,9 +24,11 @@ def app_scheduler():
         )
     ).all()
     attended_ids = {tid for (tid,) in attended_ids}  
-
+    if len(attended_ids) < 3:
+        return "Holiday: less than 3 teachers present"
     if not attended_ids:
         return "Holiday: no one present, nothing marked"
+    
 
     absent_teachers = db.session.query(Teacher).filter(
         not_(Teacher.id.in_(attended_ids))
